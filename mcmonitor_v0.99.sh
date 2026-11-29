@@ -469,7 +469,7 @@ if [  -f $JSON_FILE ]; then
      debug "JSON first line NOT OK. Resetting JSON file."
      rm -f $JSON_FILE
   fi
-  if [ "x$check_json_end" != "x\]" ]; then
+  if [ "x$check_json_end" != "x]" ]; then
      debug "JSON last line NOT OK. Resetting JSON file."
      rm -f $JSON_FILE
   fi
