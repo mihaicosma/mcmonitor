@@ -45,6 +45,7 @@ Usage: mcmonitor [--option] [--option] [...]
 
 - The lines are `eval`ed. Write `\\$(...)` when a command needs a literal `$(...)`.
 - Numbered entries (`command[1]`, `message_YES[1]`, ...) must run without gaps from 1.
+- Mail goes through `nodemailx` (separate project) if it is next to the script, else through curl's SMTP if the ini sets `SMTP_URL` (+ `SMTP_USER`, `SMTP_PASSWORD`; TLS required), else `mailx`.
 
 ## History and dashboard
 

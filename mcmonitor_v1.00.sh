@@ -37,7 +37,6 @@ OS=`uname`
 ## defaults
    df_command="df -h"
    nslookup_command="/usr/sbin/nslookup"
-   ifconfig_command="/sbin/ifconfig"
    tail_command="tail -"
    head_command="head -n "
    mail_command="/bin/mailx"
@@ -54,16 +53,6 @@ fi
 if [[ $OS == "Linux" ]]; then
    mail_command="/usr/bin/mailx"
    nslookup_command="/usr/bin/nslookup"
-fi
-
-## check nodemailx addon
-if [[ -f $SCRIPT_LOCATION/nodemailx ]]; then
-   chmod +x $SCRIPT_LOCATION/nodemailx
-   mail_command="$SCRIPT_LOCATION/nodemailx"
-fi
-if [[ -d $SCRIPT_LOCATION/nodemailx ]]; then
-   export NODE_PATH=$SCRIPT_LOCATION/nodemailx
-   mail_command="/usr/local/bin/node $SCRIPT_LOCATION/nodemailx/app.js "
 fi
 
 ##############################################################################
@@ -161,9 +150,14 @@ function history_append {
       fi
 }
 
-function jsonval {
-    temp=`echo $json | sed 's/\\\\\//\//g' | sed 's/[{}]//g' | awk -v k="text" '{n=split($0,a,","); for (i=1; i<=n; i++) print a[i]}' | sed 's/\"\:\"/\|/g' | sed 's/[\,]/ /g' | sed 's/\"//g' | grep -w $prop`
-    echo ${temp##*|}
+# Mail through curl's SMTP, used when there is no nodemailx and the ini sets SMTP_URL (e.g. smtps://smtp.example.com:465,
+# or smtp://...:587 for STARTTLS), plus SMTP_USER/SMTP_PASSWORD. Called like mailx: -s subject -r sender recipients; body on stdin.
+function curl_mail {
+   subj=$2; from=$4; shift 4
+   rcpt=""; for to in `echo $* | tr ',' ' '`; do rcpt="$rcpt --mail-rcpt $to"; done
+   { printf 'From: %s\nTo: %s\nSubject: %s\nDate: %s\n\n' "$from" "`echo $* | tr -d ' '`" "$subj" "`date -R`"; cat; } |
+      curl -sS -m 30 --ssl-reqd --crlf ${SMTP_USER:+--user "$SMTP_USER:$SMTP_PASSWORD"} --mail-from "$from" $rcpt -T - "$SMTP_URL" >/dev/null 2>&1 ||
+      log "Mail through $SMTP_URL failed"
 }
 
 
@@ -453,26 +447,16 @@ if [ -f $SOURCE_ENVIRONMENT ]; then
 
 add_to_recipients "default_group"
 
-## check nodemailx addon
+## mail: the nodemailx addon next to the script if present, else curl's SMTP if the ini sets SMTP_URL, else mailx
 if [[ -f $SCRIPT_LOCATION/nodemailx ]]; then
    chmod +x $SCRIPT_LOCATION/nodemailx
    mail_command="$SCRIPT_LOCATION/nodemailx"
-fi
-if [[ -d $SCRIPT_LOCATION/nodemailx ]]; then
+elif [[ -d $SCRIPT_LOCATION/nodemailx ]]; then
    export NODE_PATH=$SCRIPT_LOCATION/nodemailx
    mail_command="$node_command $SCRIPT_LOCATION/nodemailx/app.js "
+elif [[ ${SMTP_URL:-} != "" ]]; then
+   mail_command="curl_mail"
 fi
-
-##############################################################################
-#
-#  Additional localhost details
-#
-ngrok_json=`curl -s --connect-timeout 1 --max-time 2 -X GET http://localhost:4040/api/tunnels`
-debug "Raspuns ngrok API: $ngrok_json"
-prop='public_url'
-ngrokurl=`jsonval`
-debug "parse url: $ngrokurl"
-iplist=`$ifconfig_command -a | grep 'inet ' | grep -v '127' | grep -v 'inet6' | cut -d: -f2 | cut -d' ' -f1`
 
 ##############################################################################
 #
@@ -842,7 +826,6 @@ todays_date=`date`
 display_and_mail "End of checks ==============================================\n"
 SEVERITY=100
 display_and_mail "-----\nThis message was generated on: $todays_date.\nGenerated with $SCRIPT_VERSION script, customization $CONFIG_VERSION"
-display_and_mail "\nHost info:\n local ip: $iplist \n ngrok url: $ngrokurl"
 
 debug "Maximum severity found active: $MAX_SEVERITY"
 debug "Recipient list: $recipient"
@@ -854,8 +837,7 @@ fi
 
 CHANGE_DETECTED="TRUE"
 if [ -f $STAT_FILE ]; then
-  difference=`diff $STAT_FILE $STAT_FILE.$CURRENT_PID.tmp | wc -l`
-  if [[ $difference == "0" ]]; then CHANGE_DETECTED="FALSE"; fi
+  if [[ "`cat $STAT_FILE`" == "`cat $STAT_FILE.$CURRENT_PID.tmp`" ]]; then CHANGE_DETECTED="FALSE"; fi   # no diff needed (busybox may lack it)
 fi
 mv -f $STAT_FILE.$CURRENT_PID.tmp $STAT_FILE
 
