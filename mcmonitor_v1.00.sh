@@ -155,9 +155,9 @@ function history_append {
       awk -F'"' -v start=$RUN_START -v now=`date +%s` -v host=$hist_host '
          NF >= 13 && substr($13,2)+0 >= start { c = c (c=="" ? "" : ",") "\"" $4 "\":" (substr($7,2)+0) }
          END { if (c != "") print "{\"v\":1,\"t\":" now ",\"host\":\"" host "\",\"c\":{" c "}}" }' $JSON_FILE 2>/dev/null >> $HISTORY_FILE
-      if [[ ${UPLOAD_URL:-} != "" ]]; then   # ini: UPLOAD_URL (+ UPLOAD_TOKEN) -> also send the status JSON and the newest history line to the dashboard
-         curl -fsS -m 10 -H "Authorization: Bearer $UPLOAD_TOKEN" --data-binary @$JSON_FILE "$UPLOAD_URL/mcmonitor_json_$hist_host.json" >/dev/null 2>&1 || log "Upload of status to $UPLOAD_URL failed"
-         if [[ -s $HISTORY_FILE ]]; then ${tail_command}1 $HISTORY_FILE | curl -fsS -m 10 -H "Authorization: Bearer $UPLOAD_TOKEN" --data-binary @- "$UPLOAD_URL/mcmonitor_history_$hist_host.jsonl" >/dev/null 2>&1 || log "Upload of history to $UPLOAD_URL failed"; fi
+      if [[ ${UPLOAD_URL:-} != "" ]]; then   # ini: UPLOAD_URL (+ UPLOAD_TOKEN, UPLOAD_USER/UPLOAD_PASSWORD for Basic auth) -> also send the status JSON and the newest history line to the dashboard
+         curl -fsS -m 10 -H "X-Upload-Token: $UPLOAD_TOKEN" ${UPLOAD_USER:+--user "$UPLOAD_USER:$UPLOAD_PASSWORD"} --data-binary @$JSON_FILE "$UPLOAD_URL/mcmonitor_json_$hist_host.json" >/dev/null 2>&1 || log "Upload of status to $UPLOAD_URL failed"
+         if [[ -s $HISTORY_FILE ]]; then ${tail_command}1 $HISTORY_FILE | curl -fsS -m 10 -H "X-Upload-Token: $UPLOAD_TOKEN" ${UPLOAD_USER:+--user "$UPLOAD_USER:$UPLOAD_PASSWORD"} --data-binary @- "$UPLOAD_URL/mcmonitor_history_$hist_host.jsonl" >/dev/null 2>&1 || log "Upload of history to $UPLOAD_URL failed"; fi
       fi
 }
 
